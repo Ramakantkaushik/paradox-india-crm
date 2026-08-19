@@ -40,7 +40,12 @@ for url in URLS:
     # and the public share link both run as the service role.
     print(line("service", svc))
     print(line("storage", store))
-    print(f"   calling   {'ready' if call.get('ready') else 'missing ' + ','.join(call.get('missing', []))}")
+    if call.get("missing"):
+        print(f"   calling   FAIL — missing {','.join(call['missing'])}")
+    else:
+        creds = call.get("credentials", {})
+        print(f"   calling   {'OK' if call.get('ready') else 'FAIL'} — "
+              f"{creds.get('detail', 'not checked')}")
     if share.get("ready"):
         same = share.get("origin", "").rstrip("/") == url.rstrip("/")
         print(f"   sharing   {share.get('origin')}"

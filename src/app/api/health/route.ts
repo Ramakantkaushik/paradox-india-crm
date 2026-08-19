@@ -122,12 +122,61 @@ export async function GET() {
     }
   }
 
+  /*
+   * Twilio credentials are validated, not just counted.
+   *
+   * "All four variables are set" is not the same as "Twilio accepts them", and
+   * the only other way to find out is to dial someone — which rings a real
+   * business. Fetching the account resource is a free read that proves the SID
+   * and auth token work together, and it also reports whether the account is
+   * still a trial, which is the most common reason a call fails: trial accounts
+   * can only reach numbers verified in the Twilio console.
+   */
+  let twilioAuth: Probe = notTried;
+  let trial: boolean | null = null;
+
+  if (twilio.missing.length === 0) {
+    try {
+      const res = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${twilio.accountSid}.json`,
+        {
+          headers: {
+            Authorization:
+              "Basic " +
+              Buffer.from(`${twilio.accountSid}:${twilio.authToken}`).toString("base64"),
+          },
+          cache: "no-store",
+        },
+      );
+      if (res.status === 401) {
+        twilioAuth = {
+          ok: false,
+          detail: "Twilio rejected the credentials — check TWILIO_AUTH_TOKEN",
+        };
+      } else if (!res.ok) {
+        twilioAuth = { ok: false, detail: `Twilio returned ${res.status}` };
+      } else {
+        const acct = (await res.json()) as { status?: string; type?: string };
+        trial = acct.type === "Trial";
+        twilioAuth = {
+          ok: acct.status === "active",
+          detail:
+            `credentials accepted; account ${acct.status ?? "unknown"}` +
+            (trial ? ", Trial — can only call verified numbers" : ""),
+        };
+      }
+    } catch (e) {
+      twilioAuth = { ok: false, detail: e instanceof Error ? e.message : "unreachable" };
+    }
+  }
+
   const ready =
     env.ok &&
     database.ok &&
     serviceRole.ok &&
     storage.ok &&
     twilio.missing.length === 0 &&
+    twilioAuth.ok &&
     origin.ok;
 
   return NextResponse.json(
@@ -139,8 +188,10 @@ export async function GET() {
       service_role: serviceRole,
       storage,
       calling: {
-        ready: twilio.missing.length === 0,
+        ready: twilio.missing.length === 0 && twilioAuth.ok,
         missing: twilio.missing,
+        credentials: twilioAuth,
+        trial_account: trial,
       },
       sharing: origin.ok
         ? { ready: true, origin: origin.origin, source: origin.source }
