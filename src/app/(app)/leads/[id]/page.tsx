@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { Panel, Badge, Field, Empty } from "@/components/ui";
 import { CallPanel } from "@/components/call-panel";
 import { LeadNotes } from "@/components/lead-notes";
+import { ReportViewer } from "@/components/report-viewer";
+import { WhatsAppButton } from "@/components/whatsapp-button";
 import {
   nf,
   dateTime,
@@ -164,21 +166,7 @@ export default async function LeadPage({
 
           {/* ---- the report --------------------------------------------- */}
           {lead.has_report ? (
-            <Panel
-              title="Website review"
-              action={
-                lead.report_file ? (
-                  <a
-                    href={`/api/report/${encodeURIComponent(lead.report_file)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded border border-line px-2 py-1 text-[11px] text-muted hover:border-accent hover:text-accent"
-                  >
-                    Open the report they received ↗
-                  </a>
-                ) : undefined
-              }
-            >
+            <Panel title="Review findings">
               <div className="grid grid-cols-2 gap-x-4 gap-y-2 p-4 sm:grid-cols-4">
                 <Metric label="Capability" value={`${lead.capability_score}/100`} />
                 <Metric
@@ -200,6 +188,17 @@ export default async function LeadPage({
                 </p>
               )}
             </Panel>
+          ) : null}
+
+          {/* The report itself, open by default: it is the thing being talked
+              about, so it should be on screen without a click. */}
+          {lead.has_report && lead.report_file ? (
+            <ReportViewer
+              reportFile={lead.report_file}
+              capabilityScore={lead.capability_score}
+              criticalGaps={lead.critical_gaps}
+              topGap={lead.top_gap}
+            />
           ) : (
             <Panel title="Website review">
               <Empty
@@ -306,6 +305,40 @@ export default async function LeadPage({
             openCallId={calls.find((c) => !c.outcome)?.id ?? null}
             status={lead.status ?? "new"}
           />
+
+          <Panel title="Send the review">
+            <div className="space-y-2 p-4">
+              <WhatsAppButton
+                businessId={businessId}
+                reachable={Boolean(lead.whatsapp_reachable)}
+                hasReport={Boolean(lead.has_report)}
+                blocked={Boolean(lead.do_not_call || lead.phone_suppressed)}
+                label="Send on WhatsApp"
+              />
+              <p className="text-[11px] leading-relaxed text-faint">
+                Opens WhatsApp with the message written out and a link to their
+                review. Nothing is sent until you press send, so edit it first if
+                you want to. Attach the page yourself as well if you prefer.
+              </p>
+
+              {lead.share_count ? (
+                <div className="border-t border-line pt-2 text-[11px]">
+                  <p className="text-muted">
+                    Sent {lead.share_count}{" "}
+                    {lead.share_count === 1 ? "time" : "times"} · last{" "}
+                    {relative(lead.last_shared_at)}
+                  </p>
+                  {lead.report_opened ? (
+                    <p className="mt-0.5 font-semibold text-good">
+                      They opened it {relative(lead.report_viewed_at)} — worth a call.
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 text-faint">Not opened yet.</p>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </Panel>
 
           <Panel title="Contact">
             <dl className="px-4 py-2">

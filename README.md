@@ -92,6 +92,56 @@ destroy call history.
 - **The daily call cap is enforced in the database,** inside `dial_precheck()`,
   not in the UI. It holds regardless of which screen or script places the call.
 
+## Working a lead
+
+The lead page is built to be used with the phone already ringing:
+
+- **The review is embedded on the page**, open by default, in a sandboxed iframe
+  pointed at the same route the business's own copy is served from — so what you
+  read and what they are looking at cannot drift apart. Scroll it, or make it
+  taller, without leaving the call.
+- **Opener and three talking points** sit above it, taken from the call sheet.
+  These are the words the report itself uses.
+- **Dial** rings your phone first, then the business.
+- **WhatsApp** opens with a personalised message already written.
+
+### Sending the review on WhatsApp
+
+Every lead row — in the list and in the queue — has a WhatsApp button. It opens
+WhatsApp with the message pre-filled and **does not send**: you read it, edit it
+if you want, and press send yourself. That was the requirement, and it is also
+what keeps a business number from being banned for bulk messaging.
+
+The message carries a **share link** (`/r/<token>`) rather than an attachment,
+because the report lives behind login and a link to it would not open for the
+recipient. Each send mints its own token, which:
+
+- expires (14 days by default, `share_link_days`)
+- can be revoked
+- **records when the business opens it**
+
+That last point is the useful one. "They read their review" is the warmest signal
+in this dataset, so it surfaces on the dashboard, as a `read it` marker in the
+lead list, as an `opened=yes` filter, and as a "Just read their review" sort. You
+can still attach the page by hand as well.
+
+Reach: **6,617 of the 7,449** reportable businesses (88.8%) can be messaged —
+354 have a WhatsApp number on file, and the rest fall back to their phone *only
+when it is a mobile*. Messaging a landline switchboard on WhatsApp goes nowhere,
+so the button is disabled with a reason rather than failing silently.
+
+Guard rails match the phone path: suppressed businesses are refused, there is a
+separate and lower daily cap (`whatsapp_daily_cap`, 40), and the message copy
+lives in `app_settings.whatsapp_template` so wording changes need no deploy.
+Placeholders: `{name}` `{city}` `{domain}` `{top_gap}` `{score}` `{link}`
+`{sender}`.
+
+Names in this data carry marketing tails — *"Dr Vishal Rampuri | SIYASHA -
+Centre for Advanced Cosmetic Surgery | Laser Skin Hair Clinic"*. The greeting
+trims at `|` then ` - `, and anything still over 36 characters falls back to
+"Hi there", because *"Hi Axiom India the Global Cell Phone Technology Apple"*
+reads like a mail merge and truncating mid-name reads worse.
+
 ### The REMOVE promise
 
 Every report footer says *"Prefer we delete your record? Reply REMOVE and we
@@ -150,8 +200,8 @@ makes the first account the admin; later sign-ups are agents.
 ### Tests
 
 ```bash
-python etl/smoke_test.py       # database, RLS, suppression, storage  (36 checks)
-python etl/page_test.py        # every page rendered as a signed-in agent (17)
+python etl/smoke_test.py       # database, RLS, suppression, storage      (36 checks)
+python etl/page_test.py        # pages, report embed, WhatsApp, sharing   (36 checks)
 ```
 
 Both create a throwaway agent and delete it afterwards, so no test credentials

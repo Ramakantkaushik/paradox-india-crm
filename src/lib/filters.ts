@@ -28,6 +28,7 @@ export type SortKey =
   | "attempts_asc"
   | "last_called_desc"
   | "next_action_asc"
+  | "viewed_desc"
   | "name_asc";
 
 export const SORTS: Record<SortKey, { label: string; column: string; asc: boolean }> = {
@@ -40,6 +41,8 @@ export const SORTS: Record<SortKey, { label: string; column: string; asc: boolea
   attempts_asc: { label: "Fewest attempts", column: "attempts", asc: true },
   last_called_desc: { label: "Most recently called", column: "last_called_at", asc: false },
   next_action_asc: { label: "Next action due", column: "next_action_at", asc: true },
+  // Someone who just read the review we sent them is the warmest call available.
+  viewed_desc: { label: "Just read their review", column: "report_viewed_at", asc: false },
   name_asc: { label: "Name A–Z", column: "name", asc: true },
 };
 
@@ -100,6 +103,9 @@ export type Filters = {
   chainMax: number | null;
   website: "" | "yes" | "no";
   builder: "" | "yes" | "no";
+  shared: "" | "yes" | "no";
+  opened: "" | "yes" | "no";
+  waReachable: boolean;
   neverCalled: boolean;
   dueOnly: boolean;
   includeDnc: boolean;
@@ -116,7 +122,8 @@ export const DEFAULT_FILTERS: Filters = {
   phoneKinds: [], channels: [], sources: [],
   capMin: null, capMax: null, gapsMin: null, auditMin: null, auditMax: null,
   ratingMin: null, reviewsMin: null, attemptsMax: null, chainMax: null,
-  website: "", builder: "", neverCalled: false, dueOnly: false,
+  website: "", builder: "", shared: "", opened: "", waReachable: false,
+  neverCalled: false, dueOnly: false,
   includeDnc: false, queueDay: null, assigned: "",
   sort: "capability_asc", page: 1, perPage: 50,
 };
@@ -175,6 +182,9 @@ export function parseFilters(p: Params): Filters {
     chainMax: num(p, "chainMax"),
     website: tri(p, "website"),
     builder: tri(p, "builder"),
+    shared: tri(p, "shared"),
+    opened: tri(p, "opened"),
+    waReachable: get(p, "waReachable") === "1",
     neverCalled: get(p, "neverCalled") === "1",
     dueOnly: get(p, "dueOnly") === "1",
     includeDnc: get(p, "includeDnc") === "1",
@@ -221,6 +231,9 @@ export function filtersToQuery(f: Filters): string {
   put("chainMax", f.chainMax);
   put("website", f.website);
   put("builder", f.builder);
+  put("shared", f.shared);
+  put("opened", f.opened);
+  if (f.waReachable) p.set("waReachable", "1");
   if (f.neverCalled) p.set("neverCalled", "1");
   if (f.dueOnly) p.set("dueOnly", "1");
   if (f.includeDnc) p.set("includeDnc", "1");
@@ -306,6 +319,14 @@ export function applyFilters<T extends Q>(query: T, f: Filters): T {
   if (f.website === "no") q = q.eq("has_website", false) as T;
   if (f.builder === "yes") q = q.eq("is_builder_site", true) as T;
   if (f.builder === "no") q = q.eq("is_builder_site", false) as T;
+
+  // "Sent them the review" and "they actually read it" are different questions,
+  // and the second one is the reason to pick up the phone.
+  if (f.shared === "yes") q = q.gt("share_count", 0) as T;
+  if (f.shared === "no") q = q.eq("share_count", 0) as T;
+  if (f.opened === "yes") q = q.eq("report_opened", true) as T;
+  if (f.opened === "no") q = q.eq("report_opened", false) as T;
+  if (f.waReachable) q = q.eq("whatsapp_reachable", true) as T;
 
   if (f.neverCalled) q = q.is("last_called_at", null) as T;
   if (f.dueOnly) q = q.lte("next_action_at", new Date().toISOString()) as T;

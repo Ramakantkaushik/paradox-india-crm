@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Panel, Badge, Empty, Stat } from "@/components/ui";
+import { WhatsAppButton } from "@/components/whatsapp-button";
 import {
   nf,
   phoneDisplay,
@@ -43,7 +44,8 @@ export default async function QueuePage({
     .select(
       `business_id, name, category, city, state, phone, phone_kind, capability_score,
        band, critical_gaps, top_gap, talking_point, status, attempts, last_called_at,
-       queue_day, queue_done, do_not_call, phone_suppressed`,
+       queue_day, queue_done, do_not_call, phone_suppressed, has_report,
+       whatsapp_reachable, report_opened`,
     )
     .eq("queue_day", day)
     .order("queue_position", { ascending: true });
@@ -166,16 +168,30 @@ export default async function QueuePage({
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
                       {r.do_not_call || r.phone_suppressed ? (
                         <Badge tone="bg-flag-wash text-flag">DNC</Badge>
                       ) : (
-                        <Link
-                          href={`/leads/${r.business_id}`}
-                          className="rounded bg-accent px-2 py-1 text-[11px] font-semibold text-white hover:opacity-90"
-                        >
-                          Call
-                        </Link>
+                        <span className="flex items-center justify-end gap-1">
+                          <Link
+                            href={`/leads/${r.business_id}`}
+                            className="rounded bg-accent px-2 py-1 text-[11px] font-semibold text-white hover:opacity-90"
+                          >
+                            Call
+                          </Link>
+                          <WhatsAppButton
+                            businessId={r.business_id!}
+                            reachable={Boolean(r.whatsapp_reachable)}
+                            hasReport={Boolean(r.has_report)}
+                            compact
+                            label="WA"
+                          />
+                        </span>
+                      )}
+                      {r.report_opened && (
+                        <span className="mt-0.5 block text-[10px] font-semibold text-good">
+                          read it
+                        </span>
                       )}
                     </td>
                   </tr>

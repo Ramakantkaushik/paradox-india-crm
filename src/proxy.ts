@@ -12,7 +12,10 @@ import { NextResponse, type NextRequest } from "next/server";
  * Named `proxy` in `src/proxy.ts`: Next 16 deprecated the `middleware` file
  * convention. The runtime resolves proxy -> middleware -> default export.
  */
-const PUBLIC_PATHS = ["/login", "/auth", "/api/twilio"];
+// /r/ is the share link a business opens after we WhatsApp it their review. It
+// is authenticated by an unguessable, expiring, revocable token instead of a
+// session, because the recipient has no account here.
+const PUBLIC_PATHS = ["/login", "/auth", "/api/twilio", "/r/"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

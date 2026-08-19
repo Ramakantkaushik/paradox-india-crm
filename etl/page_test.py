@@ -161,6 +161,80 @@ def main() -> None:
         rows = [ln for ln in r.text.splitlines() if ln.strip()]
         check("export has rows", len(rows) > 1, f"lines={len(rows)}")
 
+        # ------------------------------------------------ report in an iframe
+        print("\n[report] embedded for reading during the call")
+        r = s.get(f"{BASE}/api/report/{biz['report_file']}", timeout=60)
+        xfo = (r.headers.get("x-frame-options") or "").upper()
+        csp = r.headers.get("content-security-policy") or ""
+        check("report may be framed by our own pages", xfo == "SAMEORIGIN", f"XFO={xfo!r}")
+        check("report refuses framing by anyone else",
+              "frame-ancestors 'self'" in csp, csp[:100])
+
+        r = s.get(f"{BASE}/leads/{biz['business_id']}", timeout=120)
+        check("lead page embeds the report",
+              f"/api/report/{biz['report_file']}" in r.text and "<iframe" in r.text,
+              f"len={len(r.text)}")
+        check("iframe is sandboxed", 'sandbox=""' in r.text)
+
+        # ------------------------------------------------------- WhatsApp send
+        print("\n[whatsapp] personalised message and a share link")
+        r = s.post(f"{BASE}/api/whatsapp",
+                   json={"business_id": biz["business_id"]}, timeout=60)
+        wa = r.json() if r.ok else {}
+        check("prepare returns a wa.me link", r.status_code == 200
+              and wa.get("wa_url", "").startswith("https://wa.me/"),
+              f"status={r.status_code} {r.text[:200]}")
+
+        msg = wa.get("message", "")
+        token = (wa.get("link") or "").rsplit("/", 1)[-1]
+        check("message is personalised, not a template dump",
+              "{name}" not in msg and "{link}" not in msg and "{top_gap}" not in msg,
+              msg[:120])
+        check("message names the business", bool(msg) and msg.split("—")[0].strip() != "Hi",
+              msg[:60])
+        check("message carries the share link", wa.get("link", "") in msg, msg[-120:])
+        check("wa.me number has no plus sign",
+              "/+" not in wa.get("wa_url", ""), wa.get("wa_url", "")[:40])
+
+        # the link must work with no session at all
+        anon = requests.Session()
+        r = anon.get(f"{BASE}/r/{token}", timeout=60)
+        check("share link opens without a login",
+              r.status_code == 200 and "<html" in r.text.lower(),
+              f"status={r.status_code} len={len(r.text)}")
+        check("share link is noindex",
+              "noindex" in (r.headers.get("x-robots-tag") or ""),
+              str(r.headers.get("x-robots-tag")))
+        check("share link cannot be framed",
+              (r.headers.get("x-frame-options") or "").upper() == "DENY",
+              str(r.headers.get("x-frame-options")))
+
+        # opening it is recorded, which is the callback signal
+        row = requests.get(
+            f"{URL}/rest/v1/report_shares?select=view_count,first_viewed_at"
+            f"&token=eq.{token}",
+            headers=svc, timeout=30).json()
+        check("the open was recorded",
+              bool(row) and row[0]["view_count"] >= 1 and row[0]["first_viewed_at"],
+              str(row)[:160])
+
+        lead = requests.get(
+            f"{URL}/rest/v1/v_lead?select=report_opened,share_count"
+            f"&business_id=eq.{biz['business_id']}",
+            headers=svc, timeout=30).json()
+        check("lead shows the review was read",
+              bool(lead) and lead[0]["report_opened"] is True,
+              str(lead)[:160])
+
+        r = anon.get(f"{BASE}/r/{'0' * 32}", timeout=60)
+        check("unknown token rejected", r.status_code == 404, f"status={r.status_code}")
+
+        requests.patch(f"{URL}/rest/v1/report_shares?token=eq.{token}",
+                       headers={**svc, "Content-Type": "application/json"},
+                       json={"revoked": True}, timeout=30)
+        r = anon.get(f"{BASE}/r/{token}", timeout=60)
+        check("revoked link stops working", r.status_code == 404, f"status={r.status_code}")
+
         # the dial guard, through the HTTP layer this time
         print("\n[call] the dial endpoint refuses what it should")
         r = s.post(f"{BASE}/api/call", json={"business_id": 999999999}, timeout=60)
@@ -171,6 +245,43 @@ def main() -> None:
                           timeout=60, allow_redirects=False)
         check("dialling refused without a session", r.status_code in (401, 307),
               f"status={r.status_code}")
+
+        r = requests.post(f"{BASE}/api/whatsapp", json={"business_id": biz["business_id"]},
+                          timeout=60, allow_redirects=False)
+        check("WhatsApp refused without a session", r.status_code in (401, 307),
+              f"status={r.status_code}")
+
+        # ------------------------------------ suppression covers WhatsApp too
+        print("\n[whatsapp] suppression applies to this channel as well")
+        requests.post(f"{URL}/rest/v1/rpc/set_lead_status", headers=svc,
+                      json={"p_business_id": biz["business_id"], "p_status": "dnc",
+                            "p_note": "page test"}, timeout=30)
+        r = s.post(f"{BASE}/api/whatsapp",
+                   json={"business_id": biz["business_id"]}, timeout=60)
+        check("WhatsApp refused for a removed business",
+              r.status_code == 409 and "removed" in r.text.lower(),
+              f"status={r.status_code} {r.text[:140]}")
+
+        # a landline-only business cannot be messaged on WhatsApp
+        land = requests.get(
+            f"{URL}/rest/v1/v_lead?select=business_id&has_report=is.true"
+            f"&whatsapp_reachable=is.false&limit=1",
+            headers=svc, timeout=60).json()
+        if land:
+            r = s.post(f"{BASE}/api/whatsapp",
+                       json={"business_id": land[0]["business_id"]}, timeout=60)
+            check("WhatsApp refused when there is no mobile",
+                  r.status_code == 409 and "mobile" in r.text.lower(),
+                  f"status={r.status_code} {r.text[:140]}")
+        else:
+            check("WhatsApp refused when there is no mobile", True,
+                  "(no landline-only reportable business to test)")
+
+        # cleanup for the whatsapp test business
+        for tbl in ("report_shares", "do_not_call", "activities", "leads"):
+            requests.delete(
+                f"{URL}/rest/v1/{tbl}?business_id=eq.{biz['business_id']}",
+                headers={**svc, "Prefer": "return=minimal"}, timeout=30)
 
     finally:
         requests.delete(f"{URL}/auth/v1/admin/users/{uid}", headers=svc, timeout=30)

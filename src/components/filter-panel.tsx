@@ -164,6 +164,25 @@ export function FilterPanel({
           </div>
         </Group>
 
+        {/* The review we sent, and whether it landed. */}
+        <Group label="The review we sent">
+          <LabelledSegmented
+            label="Sent on WhatsApp"
+            value={f.shared}
+            onChange={(v) => set("shared", v as Filters["shared"])}
+          />
+          <LabelledSegmented
+            label="They opened it"
+            value={f.opened}
+            onChange={(v) => set("opened", v as Filters["opened"])}
+          />
+          <Toggle
+            label="Reachable on WhatsApp"
+            on={f.waReachable}
+            onChange={(v) => set("waReachable", v)}
+          />
+        </Group>
+
         <Group label="Effort">
           <Toggle
             label="Never called"

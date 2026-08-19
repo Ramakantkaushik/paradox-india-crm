@@ -30,7 +30,7 @@ type Counts = {
 export default async function DashboardPage() {
   const supabase = await createClient();
 
-  const [countsRes, activityRes, facetsRes, recentRes, dueRes, capRes] =
+  const [countsRes, activityRes, facetsRes, recentRes, dueRes, openedRes, capRes] =
     await Promise.all([
       supabase.from("v_dashboard_counts").select("*").single(),
       supabase.rpc("call_activity", { p_days: 21 }),
@@ -46,6 +46,15 @@ export default async function DashboardPage() {
         .not("next_action_at", "is", null)
         .lte("next_action_at", new Date().toISOString())
         .order("next_action_at", { ascending: true })
+        .limit(8),
+      // Businesses that opened the review we sent them. The warmest call
+      // available, and invisible unless something surfaces it.
+      supabase
+        .from("v_lead")
+        .select("business_id, name, city, phone, report_viewed_at, capability_score, status")
+        .eq("report_opened", true)
+        .eq("do_not_call", false)
+        .order("report_viewed_at", { ascending: false })
         .limit(8),
       supabase.from("app_settings").select("value").eq("key", "daily_call_cap").maybeSingle(),
     ]);
@@ -195,6 +204,44 @@ export default async function DashboardPage() {
           )}
         </Panel>
       </div>
+
+      {/* ---- they read it: call these first ---------------------------- */}
+      {!!openedRes.data?.length && (
+        <Panel
+          title="They opened the review we sent"
+          action={
+            <Link href="/leads?opened=yes&sort=viewed_desc" className="text-xs text-accent">
+              All →
+            </Link>
+          }
+        >
+          <ul className="divide-y divide-line">
+            {openedRes.data.map((l) => (
+              <li key={l.business_id}>
+                <Link
+                  href={`/leads/${l.business_id}`}
+                  className="flex items-baseline justify-between gap-3 px-4 py-2.5 hover:bg-wash"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">
+                      {l.name ?? `#${l.business_id}`}
+                    </span>
+                    <span className="text-xs text-faint">
+                      {l.city} · site scores {l.capability_score ?? "—"}/100
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <Badge tone="bg-good-wash text-good">read it</Badge>
+                    <span className="mt-0.5 block text-[10px] text-faint">
+                      {dateTime(l.report_viewed_at)}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-2">
         {/* ---- follow-ups due ------------------------------------------- */}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { applyFilters, parseFilters, filtersToQuery, SORTS } from "@/lib/filters";
 import { FilterPanel } from "@/components/filter-panel";
+import { WhatsAppButton } from "@/components/whatsapp-button";
 import { Panel, Badge, Empty } from "@/components/ui";
 import {
   nf,
@@ -21,7 +22,8 @@ const COLUMNS = `business_id, name, category, family, city, state, phone, phone_
   whatsapp, email, website, domain, chain_size, rating, reviews, has_report,
   capability_score, band, critical_gaps, top_gap, site_verdict, audit_score,
   status, attempts, last_called_at, next_action_at, tags, do_not_call,
-  queue_day, has_whatsapp, has_email, has_instagram, has_linkedin, is_builder_site`;
+  queue_day, has_whatsapp, has_email, has_instagram, has_linkedin, is_builder_site,
+  whatsapp_reachable, report_opened, report_viewed_at, share_count`;
 
 export default async function LeadsPage({
   searchParams,
@@ -219,14 +221,32 @@ export default async function LeadsPage({
                       </td>
 
                       <td className="px-3 py-2 text-right whitespace-nowrap">
-                        {r.do_not_call && <Badge tone="bg-flag-wash text-flag">DNC</Badge>}
-                        {!r.do_not_call && r.phone && (
-                          <Link
-                            href={`/leads/${r.business_id}`}
-                            className="rounded bg-accent px-2 py-1 text-[11px] font-semibold text-white hover:opacity-90"
+                        {r.do_not_call ? (
+                          <Badge tone="bg-flag-wash text-flag">DNC</Badge>
+                        ) : (
+                          <span className="flex items-center justify-end gap-1">
+                            <Link
+                              href={`/leads/${r.business_id}`}
+                              className="rounded bg-accent px-2 py-1 text-[11px] font-semibold text-white hover:opacity-90"
+                            >
+                              Open
+                            </Link>
+                            <WhatsAppButton
+                              businessId={r.business_id!}
+                              reachable={Boolean(r.whatsapp_reachable)}
+                              hasReport={Boolean(r.has_report)}
+                              compact
+                              label="WA"
+                            />
+                          </span>
+                        )}
+                        {r.report_opened && (
+                          <span
+                            className="mt-0.5 block text-[10px] font-semibold text-good"
+                            title={`Opened their review ${relative(r.report_viewed_at)}`}
                           >
-                            Open
-                          </Link>
+                            read it
+                          </span>
                         )}
                       </td>
                     </tr>

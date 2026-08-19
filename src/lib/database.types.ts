@@ -1041,6 +1041,67 @@ export type Database = {
           },
         ]
       }
+      report_shares: {
+        Row: {
+          business_id: number
+          channel: Database["public"]["Enums"]["outreach_channel"]
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          first_viewed_at: string | null
+          last_viewed_at: string | null
+          revoked: boolean
+          token: string
+          view_count: number
+        }
+        Insert: {
+          business_id: number
+          channel?: Database["public"]["Enums"]["outreach_channel"]
+          created_at?: string
+          created_by?: string | null
+          expires_at: string
+          first_viewed_at?: string | null
+          last_viewed_at?: string | null
+          revoked?: boolean
+          token: string
+          view_count?: number
+        }
+        Update: {
+          business_id?: number
+          channel?: Database["public"]["Enums"]["outreach_channel"]
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          first_viewed_at?: string | null
+          last_viewed_at?: string | null
+          revoked?: boolean
+          token?: string
+          view_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_shares_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_shares_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "v_lead"
+            referencedColumns: ["business_id"]
+          },
+          {
+            foreignKeyName: "report_shares_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reports: {
         Row: {
           audit_score: number | null
@@ -1519,6 +1580,7 @@ export type Database = {
           is_lead: boolean | null
           last_called_at: string | null
           last_outcome: Database["public"]["Enums"]["call_outcome"] | null
+          last_shared_at: string | null
           last_touch_at: string | null
           linkedin: string | null
           locality: string | null
@@ -1550,9 +1612,12 @@ export type Database = {
           queue_position: number | null
           rating: number | null
           report_file: string | null
+          report_opened: boolean | null
+          report_viewed_at: string | null
           reviews: number | null
           seed_priority: number | null
           seed_tier: string | null
+          share_count: number | null
           site_note: string | null
           site_verdict: Database["public"]["Enums"]["site_verdict"] | null
           source: string | null
@@ -1568,6 +1633,8 @@ export type Database = {
           twitter: string | null
           website: string | null
           whatsapp: string | null
+          whatsapp_number: string | null
+          whatsapp_reachable: boolean | null
         }
         Relationships: [
           {
@@ -1615,6 +1682,7 @@ export type Database = {
         Args: { p_business_id: number; p_day?: number }
         Returns: undefined
       }
+      record_share_view: { Args: { p_token: string }; Returns: Json }
       refresh_stats: { Args: never; Returns: Json }
       register_call: {
         Args: {
@@ -1628,6 +1696,16 @@ export type Database = {
           p_to: string
         }
         Returns: number
+      }
+      register_whatsapp: {
+        Args: {
+          p_body?: string
+          p_business_id: number
+          p_days?: number
+          p_number: string
+          p_token: string
+        }
+        Returns: Json
       }
       release_lead: { Args: { p_business_id: number }; Returns: undefined }
       set_call_outcome: {
@@ -1651,6 +1729,7 @@ export type Database = {
       }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
+      whatsapp_precheck: { Args: { p_business_id: number }; Returns: Json }
     }
     Enums: {
       activity_kind:
@@ -1663,6 +1742,7 @@ export type Database = {
         | "meeting"
         | "task"
         | "import"
+        | "report_opened"
       call_outcome:
         | "connected"
         | "no_answer"
@@ -1846,6 +1926,7 @@ export const Constants = {
         "meeting",
         "task",
         "import",
+        "report_opened",
       ],
       call_outcome: [
         "connected",

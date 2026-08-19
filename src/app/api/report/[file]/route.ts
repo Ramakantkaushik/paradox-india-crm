@@ -52,9 +52,13 @@ export async function GET(
       // These pages are inline CSS and markup with no scripts. Denying scripts
       // outright means a report can never execute anything against this origin,
       // where the operator's session cookie lives.
+      //
+      // frame-ancestors 'self' lets the lead page embed it so the operator can
+      // read it during the call, while still refusing any other site.
       "Content-Security-Policy":
         "default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; " +
-        "font-src https: data:; base-uri 'none'; form-action 'none'",
+        "font-src https: data:; base-uri 'none'; form-action 'none'; " +
+        "frame-ancestors 'self'",
     },
   });
 }
