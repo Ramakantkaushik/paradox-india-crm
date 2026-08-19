@@ -30,8 +30,16 @@ type Counts = {
 export default async function DashboardPage() {
   const supabase = await createClient();
 
-  const [countsRes, activityRes, facetsRes, recentRes, dueRes, openedRes, capRes] =
-    await Promise.all([
+  const [
+    countsRes,
+    activityRes,
+    facetsRes,
+    recentRes,
+    dueRes,
+    openedRes,
+    capRes,
+    inboundRes,
+  ] = await Promise.all([
       supabase.from("v_dashboard_counts").select("*").single(),
       supabase.rpc("call_activity", { p_days: 21 }),
       supabase.rpc("filter_facets"),
@@ -57,6 +65,14 @@ export default async function DashboardPage() {
         .order("report_viewed_at", { ascending: false })
         .limit(8),
       supabase.from("app_settings").select("value").eq("key", "daily_call_cap").maybeSingle(),
+      // Replies to the Twilio number. Someone choosing to answer is the best
+      // thing that happens here, so it goes at the top of the screen.
+      supabase
+        .from("inbound_messages")
+        .select("id, from_number, body, business_id, matched, opted_out, received_at")
+        .eq("opted_out", false)
+        .order("received_at", { ascending: false })
+        .limit(6),
     ]);
 
   const c = (countsRes.data ?? {}) as Counts;
@@ -204,6 +220,39 @@ export default async function DashboardPage() {
           )}
         </Panel>
       </div>
+
+      {/* ---- somebody replied ----------------------------------------- */}
+      {!!inboundRes.data?.length && (
+        <Panel title="Replies to your number">
+          <ul className="divide-y divide-line">
+            {inboundRes.data.map((m) => (
+              <li key={m.id} className="px-4 py-2.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  {m.business_id ? (
+                    <Link
+                      href={`/leads/${m.business_id}`}
+                      className="num text-sm font-medium hover:text-accent"
+                    >
+                      {m.from_number}
+                    </Link>
+                  ) : (
+                    <span className="num text-sm">
+                      {m.from_number}{" "}
+                      <Badge tone="bg-warn-wash text-warn">unknown number</Badge>
+                    </span>
+                  )}
+                  <span className="shrink-0 text-[10px] text-faint">
+                    {dateTime(m.received_at)}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs whitespace-pre-wrap text-muted">
+                  {m.body}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       {/* ---- they read it: call these first ---------------------------- */}
       {!!openedRes.data?.length && (

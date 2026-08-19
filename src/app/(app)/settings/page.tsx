@@ -127,6 +127,26 @@ export default async function SettingsPage() {
             )}
           </Field>
         </dl>
+
+        {/* The return path. Without this configured in Twilio, a business that
+            texts STOP back to the number that called them is ignored. */}
+        <div className="border-t border-line px-4 py-3">
+          <p className="text-[11px] font-semibold text-muted">
+            Inbound webhook — paste into Twilio
+          </p>
+          <p className="mt-0.5 text-[10px] leading-relaxed text-faint">
+            Phone Numbers → your number → Messaging → “A message comes in”.
+            Replies land on the lead timeline, and STOP or REMOVE suppresses the
+            number automatically.
+          </p>
+          <code className="mt-1.5 block overflow-x-auto rounded bg-wash px-2 py-1.5 text-[10px]">
+            {origin.ok
+              ? `${origin.origin}/api/twilio/inbound${
+                  cfg.webhookSecret ? `?k=${cfg.webhookSecret}` : ""
+                }`
+              : "Set PUBLIC_BASE_URL first"}
+          </code>
+        </div>
         <div className="space-y-2 border-t border-line px-4 py-3 text-[11px] leading-relaxed text-faint">
           {!origin.ok && (
             <p className="text-flag">

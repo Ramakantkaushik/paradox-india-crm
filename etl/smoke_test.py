@@ -14,6 +14,7 @@ import os
 import pathlib
 import secrets
 import sys
+from urllib.parse import quote
 
 import requests
 from dotenv import load_dotenv
@@ -267,6 +268,115 @@ def main() -> None:
         for tbl in ("activities", "calls", "leads"):
             requests.delete(f"{URL}/rest/v1/{tbl}?business_id=eq.{sid}",
                             headers={**svc, "Prefer": "return=minimal"}, timeout=30)
+
+        # ------------------------------------------------ inbound replies
+        # The return path. A business that texts STOP back to the number that
+        # called them must be suppressed, because every report promises it.
+        print("\n[inbound] replies to the Twilio number")
+        target = requests.get(
+            f"{URL}/rest/v1/v_lead?select=business_id,phone&has_report=is.true"
+            f"&phone_kind=eq.mobile&do_not_call=is.false&limit=1&offset=5",
+            headers=auth, timeout=60,
+        ).json()[0]
+        tid, tphone = target["business_id"], target["phone"]
+
+        # an ordinary reply
+        r = requests.post(
+            f"{URL}/rest/v1/rpc/handle_inbound_message",
+            headers=auth,
+            json={"p_message_sid": f"SM{secrets.token_hex(8)}",
+                  "p_from": tphone, "p_to": "+19124201502",
+                  "p_body": "yes send me the details", "p_channel": "sms"},
+            timeout=30,
+        )
+        res = r.json() if r.ok else {}
+        check("reply is matched to the business",
+              res.get("matched") is True and res.get("business_id") == tid,
+              f"{r.status_code} {str(res)[:180]}")
+        check("a normal reply is not treated as an opt-out",
+              res.get("opted_out") is False, str(res)[:160])
+
+        lead = requests.get(
+            f"{URL}/rest/v1/v_lead?select=status,next_action_at,do_not_call"
+            f"&business_id=eq.{tid}",
+            headers=auth, timeout=30).json()[0]
+        check("a reply raises a follow-up", bool(lead["next_action_at"]), str(lead)[:160])
+        check("a reply does not suppress", lead["do_not_call"] is False, str(lead)[:160])
+
+        # now an opt-out
+        r = requests.post(
+            f"{URL}/rest/v1/rpc/handle_inbound_message",
+            headers=auth,
+            json={"p_message_sid": f"SM{secrets.token_hex(8)}",
+                  "p_from": tphone, "p_to": "+19124201502",
+                  "p_body": "STOP", "p_channel": "sms"},
+            timeout=30,
+        )
+        res = r.json() if r.ok else {}
+        check("STOP is recognised", res.get("opted_out") is True, str(res)[:180])
+
+        lead = requests.get(
+            f"{URL}/rest/v1/v_lead?select=status,do_not_call&business_id=eq.{tid}",
+            headers=auth, timeout=30).json()[0]
+        check("STOP suppresses the lead",
+              lead["do_not_call"] is True and lead["status"] == "dnc", str(lead)[:160])
+
+        pre = requests.post(f"{URL}/rest/v1/rpc/dial_precheck", headers=auth,
+                            json={"p_business_id": tid}, timeout=30).json()
+        check("dialling is refused after STOP",
+              pre.get("allowed") is False and pre.get("reason") == "do_not_call",
+              str(pre)[:180])
+
+        # "not interested" must NOT be read as a deletion request
+        other = requests.get(
+            f"{URL}/rest/v1/v_lead?select=business_id,phone&has_report=is.true"
+            f"&phone_kind=eq.mobile&do_not_call=is.false&limit=1&offset=9",
+            headers=auth, timeout=60).json()[0]
+        r = requests.post(
+            f"{URL}/rest/v1/rpc/handle_inbound_message",
+            headers=auth,
+            json={"p_message_sid": f"SM{secrets.token_hex(8)}",
+                  "p_from": other["phone"], "p_to": "+19124201502",
+                  "p_body": "not interested right now", "p_channel": "sms"},
+            timeout=30,
+        )
+        check("'not interested' is a soft no, not a removal",
+              r.ok and r.json().get("opted_out") is False, r.text[:180])
+
+        # an unmatched number asking to be removed is still suppressed
+        ghost = "+919000000001"
+        r = requests.post(
+            f"{URL}/rest/v1/rpc/handle_inbound_message",
+            headers=auth,
+            json={"p_message_sid": f"SM{secrets.token_hex(8)}",
+                  "p_from": ghost, "p_to": "+19124201502",
+                  "p_body": "remove me", "p_channel": "sms"},
+            timeout=30,
+        )
+        res = r.json() if r.ok else {}
+        check("unknown sender is still recorded",
+              res.get("matched") is False and res.get("opted_out") is True,
+              str(res)[:180])
+        # '+' means a space in a query string, so an E.164 number has to be
+        # percent-encoded or PostgREST looks for ' 919000000001'.
+        ghost_q = quote(ghost, safe="")
+        d = requests.get(f"{URL}/rest/v1/do_not_call?select=phone&phone=eq.{ghost_q}",
+                         headers=auth, timeout=30).json()
+        check("unknown sender's number is suppressed anyway", len(d) == 1, str(d)[:120])
+
+        # Not `for bid in ...`: that would shadow the business_id the later
+        # append-only checks still need, and they would then inspect a row this
+        # loop had just deleted.
+        for cleanup_id in (tid, other["business_id"]):
+            for tbl in ("inbound_messages", "activities", "leads"):
+                requests.delete(f"{URL}/rest/v1/{tbl}?business_id=eq.{cleanup_id}",
+                                headers={**svc, "Prefer": "return=minimal"}, timeout=30)
+            requests.delete(f"{URL}/rest/v1/do_not_call?business_id=eq.{cleanup_id}",
+                            headers={**svc, "Prefer": "return=minimal"}, timeout=30)
+        requests.delete(f"{URL}/rest/v1/do_not_call?phone=eq.{ghost_q}",
+                        headers={**svc, "Prefer": "return=minimal"}, timeout=30)
+        requests.delete(f"{URL}/rest/v1/inbound_messages?from_number=eq.{ghost_q}",
+                        headers={**svc, "Prefer": "return=minimal"}, timeout=30)
 
         # ------------------------------------------------ append-only history
         print("\n[integrity] activities are append-only")

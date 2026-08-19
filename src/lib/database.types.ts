@@ -758,6 +758,63 @@ export type Database = {
         }
         Relationships: []
       }
+      inbound_messages: {
+        Row: {
+          body: string | null
+          business_id: number | null
+          channel: Database["public"]["Enums"]["outreach_channel"]
+          from_number: string
+          handled: boolean
+          id: number
+          matched: boolean
+          message_sid: string | null
+          opted_out: boolean
+          received_at: string
+          to_number: string | null
+        }
+        Insert: {
+          body?: string | null
+          business_id?: number | null
+          channel?: Database["public"]["Enums"]["outreach_channel"]
+          from_number: string
+          handled?: boolean
+          id?: number
+          matched?: boolean
+          message_sid?: string | null
+          opted_out?: boolean
+          received_at?: string
+          to_number?: string | null
+        }
+        Update: {
+          body?: string | null
+          business_id?: number | null
+          channel?: Database["public"]["Enums"]["outreach_channel"]
+          from_number?: string
+          handled?: boolean
+          id?: number
+          matched?: boolean
+          message_sid?: string | null
+          opted_out?: boolean
+          received_at?: string
+          to_number?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inbound_messages_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inbound_messages_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "v_lead"
+            referencedColumns: ["business_id"]
+          },
+        ]
+      }
       leads: {
         Row: {
           assigned_to: string | null
@@ -767,6 +824,7 @@ export type Database = {
           do_not_call: boolean
           last_called_at: string | null
           last_outcome: Database["public"]["Enums"]["call_outcome"] | null
+          last_shared_at: string | null
           last_touch_at: string | null
           locked_at: string | null
           locked_by: string | null
@@ -774,6 +832,9 @@ export type Database = {
           next_action_at: string | null
           notes: string
           priority: number
+          report_opened: boolean
+          report_viewed_at: string | null
+          share_count: number
           snooze_reason: string | null
           snoozed_until: string | null
           status: Database["public"]["Enums"]["lead_status"]
@@ -788,6 +849,7 @@ export type Database = {
           do_not_call?: boolean
           last_called_at?: string | null
           last_outcome?: Database["public"]["Enums"]["call_outcome"] | null
+          last_shared_at?: string | null
           last_touch_at?: string | null
           locked_at?: string | null
           locked_by?: string | null
@@ -795,6 +857,9 @@ export type Database = {
           next_action_at?: string | null
           notes?: string
           priority?: number
+          report_opened?: boolean
+          report_viewed_at?: string | null
+          share_count?: number
           snooze_reason?: string | null
           snoozed_until?: string | null
           status?: Database["public"]["Enums"]["lead_status"]
@@ -809,6 +874,7 @@ export type Database = {
           do_not_call?: boolean
           last_called_at?: string | null
           last_outcome?: Database["public"]["Enums"]["call_outcome"] | null
+          last_shared_at?: string | null
           last_touch_at?: string | null
           locked_at?: string | null
           locked_by?: string | null
@@ -816,6 +882,9 @@ export type Database = {
           next_action_at?: string | null
           notes?: string
           priority?: number
+          report_opened?: boolean
+          report_viewed_at?: string | null
+          share_count?: number
           snooze_reason?: string | null
           snoozed_until?: string | null
           status?: Database["public"]["Enums"]["lead_status"]
@@ -1473,6 +1542,8 @@ export type Database = {
           crawled_total: number | null
           dnc_total: number | null
           email_from_web: number | null
+          inbound_optouts: number | null
+          inbound_total: number | null
           leads_callback: number | null
           leads_interested: number | null
           leads_snoozed: number | null
@@ -1480,6 +1551,7 @@ export type Database = {
           leads_won: number | null
           queue_open: number | null
           refreshed_at: string | null
+          replies_waiting: number | null
           reportable_phone: number | null
           reports_total: number | null
           revenue_won: number | null
@@ -1504,6 +1576,8 @@ export type Database = {
           crawled_total?: number | null
           dnc_total?: never
           email_from_web?: number | null
+          inbound_optouts?: never
+          inbound_total?: never
           leads_callback?: never
           leads_interested?: never
           leads_snoozed?: never
@@ -1511,6 +1585,7 @@ export type Database = {
           leads_won?: never
           queue_open?: never
           refreshed_at?: string | null
+          replies_waiting?: never
           reportable_phone?: number | null
           reports_total?: number | null
           revenue_won?: never
@@ -1535,6 +1610,8 @@ export type Database = {
           crawled_total?: number | null
           dnc_total?: never
           email_from_web?: number | null
+          inbound_optouts?: never
+          inbound_total?: never
           leads_callback?: never
           leads_interested?: never
           leads_snoozed?: never
@@ -1542,6 +1619,7 @@ export type Database = {
           leads_won?: never
           queue_open?: never
           refreshed_at?: string | null
+          replies_waiting?: never
           reportable_phone?: number | null
           reports_total?: number | null
           revenue_won?: never
@@ -1700,6 +1778,16 @@ export type Database = {
       dial_precheck: { Args: { p_business_id: number }; Returns: Json }
       ensure_lead: { Args: { p_business_id: number }; Returns: undefined }
       filter_facets: { Args: never; Returns: Json }
+      handle_inbound_message: {
+        Args: {
+          p_body: string
+          p_channel?: Database["public"]["Enums"]["outreach_channel"]
+          p_from: string
+          p_message_sid: string
+          p_to: string
+        }
+        Returns: Json
+      }
       is_active_agent: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       mark_queue_done: {
@@ -1771,6 +1859,7 @@ export type Database = {
         | "task"
         | "import"
         | "report_opened"
+        | "sms"
       call_outcome:
         | "connected"
         | "no_answer"
@@ -1815,6 +1904,7 @@ export type Database = {
         | "linkedin"
         | "facebook"
         | "other"
+        | "sms"
       phone_kind: "mobile" | "landline" | "none"
       site_verdict: "OWN" | "CHAIN" | "PLATFORM"
     }
@@ -1955,6 +2045,7 @@ export const Constants = {
         "task",
         "import",
         "report_opened",
+        "sms",
       ],
       call_outcome: [
         "connected",
@@ -2003,6 +2094,7 @@ export const Constants = {
         "linkedin",
         "facebook",
         "other",
+        "sms",
       ],
       phone_kind: ["mobile", "landline", "none"],
       site_verdict: ["OWN", "CHAIN", "PLATFORM"],
