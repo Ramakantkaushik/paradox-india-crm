@@ -5,6 +5,7 @@ import { Panel, Badge, Field, Empty } from "@/components/ui";
 import { CallPanel } from "@/components/call-panel";
 import { LeadNotes } from "@/components/lead-notes";
 import { ReportViewer } from "@/components/report-viewer";
+import { SnoozeNotice } from "@/components/snooze-notice";
 import { WhatsAppButton } from "@/components/whatsapp-button";
 import {
   nf,
@@ -121,6 +122,14 @@ export default async function LeadPage({
           This business asked to be removed. Calling is blocked and it is hidden
           from every list by default.
         </p>
+      )}
+
+      {!lead.do_not_call && lead.snoozed && lead.snoozed_until && (
+        <SnoozeNotice
+          businessId={businessId}
+          until={lead.snoozed_until}
+          reason={lead.snooze_reason}
+        />
       )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_400px]">
@@ -313,6 +322,7 @@ export default async function LeadPage({
                 reachable={Boolean(lead.whatsapp_reachable)}
                 hasReport={Boolean(lead.has_report)}
                 blocked={Boolean(lead.do_not_call || lead.phone_suppressed)}
+                snoozed={Boolean(lead.snoozed)}
                 label="Send on WhatsApp"
               />
               <p className="text-[11px] leading-relaxed text-faint">

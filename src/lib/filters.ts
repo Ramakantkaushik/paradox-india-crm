@@ -109,6 +109,10 @@ export type Filters = {
   neverCalled: boolean;
   dueOnly: boolean;
   includeDnc: boolean;
+  // Sleeping leads are hidden by default. That is the point of a cooling-off
+  // period: the operator should not have to remember who said no last week.
+  includeSnoozed: boolean;
+  snoozedOnly: boolean;
   queueDay: number | null;
   assigned: string;
   sort: SortKey;
@@ -124,7 +128,8 @@ export const DEFAULT_FILTERS: Filters = {
   ratingMin: null, reviewsMin: null, attemptsMax: null, chainMax: null,
   website: "", builder: "", shared: "", opened: "", waReachable: false,
   neverCalled: false, dueOnly: false,
-  includeDnc: false, queueDay: null, assigned: "",
+  includeDnc: false, includeSnoozed: false, snoozedOnly: false,
+  queueDay: null, assigned: "",
   sort: "capability_asc", page: 1, perPage: 50,
 };
 
@@ -188,6 +193,8 @@ export function parseFilters(p: Params): Filters {
     neverCalled: get(p, "neverCalled") === "1",
     dueOnly: get(p, "dueOnly") === "1",
     includeDnc: get(p, "includeDnc") === "1",
+    includeSnoozed: get(p, "includeSnoozed") === "1",
+    snoozedOnly: get(p, "snoozedOnly") === "1",
     queueDay: num(p, "queueDay"),
     assigned: get(p, "assigned") ?? "",
     sort: (sortRaw && sortRaw in SORTS ? sortRaw : "capability_asc") as SortKey,
@@ -237,6 +244,8 @@ export function filtersToQuery(f: Filters): string {
   if (f.neverCalled) p.set("neverCalled", "1");
   if (f.dueOnly) p.set("dueOnly", "1");
   if (f.includeDnc) p.set("includeDnc", "1");
+  if (f.includeSnoozed) p.set("includeSnoozed", "1");
+  if (f.snoozedOnly) p.set("snoozedOnly", "1");
   put("queueDay", f.queueDay);
   put("assigned", f.assigned);
   if (f.sort !== "capability_asc") p.set("sort", f.sort);
@@ -336,6 +345,14 @@ export function applyFilters<T extends Q>(query: T, f: Filters): T {
   if (!f.includeDnc) {
     q = q.eq("do_not_call", false) as T;
     q = q.eq("phone_suppressed", false) as T;
+  }
+
+  // Two different things, so two different filters. A removal request is
+  // permanent; a cooling-off period expires by itself and the lead returns.
+  if (f.snoozedOnly) {
+    q = q.eq("snoozed", true) as T;
+  } else if (!f.includeSnoozed) {
+    q = q.eq("snoozed", false) as T;
   }
 
   const sort = SORTS[f.sort];

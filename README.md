@@ -136,6 +136,45 @@ lives in `app_settings.whatsapp_template` so wording changes need no deploy.
 Placeholders: `{name}` `{city}` `{domain}` `{top_gap}` `{score}` `{link}`
 `{sender}`.
 
+**Sending is blocked until `PUBLIC_BASE_URL` is a real https origin.** Without it
+the link would resolve to `localhost`, and the failure mode is nasty: the business
+gets a dead link while the CRM records a successful send, so nothing afterwards
+reveals they never received anything. The endpoint returns 503 and mints no token
+rather than logging a lie. Settings shows the state.
+
+## Two kinds of "do not contact"
+
+These are different things and the system keeps them apart, because collapsing
+them either burns leads or breaks a promise.
+
+| | `not_interested` | `dnc` |
+| --- | --- | --- |
+| What was said | "not right now" | "remove me" |
+| Effect | cooling off, `cooling_off_days` (45) | permanent suppression |
+| Calling | allowed, with a warning | blocked |
+| WhatsApp | blocked until it lapses | blocked |
+| Lists | hidden until it lapses | hidden always |
+| Ends | by itself | never |
+
+**A soft no parks the lead instead of losing it.** Say a shop owner is mid-lunch-
+rush and says no. Previously that lead stayed in the working list and could be
+called again next week, which wastes it. Now it sleeps for 45 days and comes back
+once — a genuinely different conversation, after they have had time to look at the
+review. The cooling-off period can be ended by hand from the lead page when
+there's a reason, and the override is written to the timeline.
+
+**A removal request is honoured immediately and without friction.** No
+confirmation step, no delay, no cost to the recipient. It is keyed on the phone
+number, so a duplicate listing of the same shop under a different id is covered
+too. Three reasons this is not negotiable:
+
+- Every one of the 7,449 reports already sent says *"Reply REMOVE and we will,
+  and you will not hear from us again."* Making that harder breaks a promise
+  already in writing.
+- Ignoring opt-outs is the fastest way to get a WhatsApp business number banned,
+  which ends the channel entirely.
+- India's TCCCPR rules make honouring opt-outs an obligation, not a courtesy.
+
 Names in this data carry marketing tails — *"Dr Vishal Rampuri | SIYASHA -
 Centre for Advanced Cosmetic Surgery | Laser Skin Hair Clinic"*. The greeting
 trims at `|` then ` - `, and anything still over 36 characters falls back to
@@ -200,8 +239,8 @@ makes the first account the admin; later sign-ups are agents.
 ### Tests
 
 ```bash
-python etl/smoke_test.py       # database, RLS, suppression, storage      (36 checks)
-python etl/page_test.py        # pages, report embed, WhatsApp, sharing   (36 checks)
+python etl/smoke_test.py       # database, RLS, suppression, cooling off  (44 checks)
+python etl/page_test.py        # pages, report embed, WhatsApp, sharing   (37 checks)
 ```
 
 Both create a throwaway agent and delete it afterwards, so no test credentials

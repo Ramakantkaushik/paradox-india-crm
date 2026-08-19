@@ -109,3 +109,20 @@ export async function releaseLead(businessId: number): Promise<Result> {
   const { error } = await supabase.rpc("release_lead", { p_business_id: businessId });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+/**
+ * End a cooling-off period early.
+ *
+ * Allowed, because the operator may know something the database does not — they
+ * replied, or a mutual contact introduced you. It is logged either way, so
+ * "we messaged them three days after they said no" stays answerable.
+ */
+export async function unsnooze(businessId: number, note?: string): Promise<Result> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("unsnooze_lead", {
+    p_business_id: businessId,
+    p_note: orUndefined(note),
+  });
+  revalidatePath(`/leads/${businessId}`);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}

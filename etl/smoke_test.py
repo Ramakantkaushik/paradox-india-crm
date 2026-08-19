@@ -195,6 +195,79 @@ def main() -> None:
         )
         check("suppressed lead drops out of the default list", r.json() == [], r.text[:160])
 
+        # ------------------------------------------------ cooling off vs removal
+        # These are two different things and the system must not conflate them.
+        # A removal request is immediate and permanent. A soft no is parked.
+        print("\n[cooling off] a soft no parks the lead, it does not burn it")
+        soft = requests.get(
+            f"{URL}/rest/v1/v_lead?select=business_id,phone&has_report=is.true"
+            f"&phone_kind=eq.mobile&do_not_call=is.false&snoozed=is.false&limit=1",
+            headers=auth, timeout=60,
+        ).json()[0]
+        sid = soft["business_id"]
+
+        # a call has to exist before it can have an outcome
+        call = requests.post(
+            f"{URL}/rest/v1/calls",
+            headers={**auth, "Content-Type": "application/json",
+                     "Prefer": "return=representation"},
+            json={"business_id": sid, "to_number": soft["phone"],
+                  "twilio_call_sid": f"SMOKE{secrets.token_hex(8)}",
+                  "status": "completed"},
+            timeout=30,
+        ).json()[0]
+
+        r = requests.post(
+            f"{URL}/rest/v1/rpc/set_call_outcome",
+            headers=auth,
+            json={"p_call_id": call["id"], "p_outcome": "not_interested",
+                  "p_notes": "smoke test soft no"},
+            timeout=30,
+        )
+        out = r.json() if r.ok else {}
+        check("soft no returns a cooling-off date",
+              bool(out.get("snoozed_until")), f"{r.status_code} {r.text[:160]}")
+
+        row = requests.get(
+            f"{URL}/rest/v1/v_lead?select=status,snoozed,snoozed_until,do_not_call"
+            f"&business_id=eq.{sid}",
+            headers=auth, timeout=30,
+        ).json()[0]
+        check("lead is snoozed", row["snoozed"] is True, str(row)[:160])
+        check("lead is NOT marked do-not-call", row["do_not_call"] is False, str(row)[:160])
+        check("status reads not_interested", row["status"] == "not_interested", str(row))
+
+        r = requests.get(
+            f"{URL}/rest/v1/do_not_call?select=phone&business_id=eq.{sid}",
+            headers=auth, timeout=30)
+        check("a soft no does not touch the do-not-call list", r.json() == [], r.text[:120])
+
+        # the phone stays open (operator judgement), WhatsApp does not
+        pre = requests.post(f"{URL}/rest/v1/rpc/dial_precheck", headers=auth,
+                            json={"p_business_id": sid}, timeout=30).json()
+        check("calling a snoozed lead is allowed but warned",
+              pre.get("allowed") is True
+              and any("cooling off" in w.lower() for w in pre.get("warnings", [])),
+              str(pre)[:220])
+
+        wpre = requests.post(f"{URL}/rest/v1/rpc/whatsapp_precheck", headers=auth,
+                             json={"p_business_id": sid}, timeout=30).json()
+        check("WhatsApp to a snoozed lead is refused",
+              wpre.get("allowed") is False and wpre.get("reason") == "cooling_off",
+              str(wpre)[:220])
+
+        # and it can be ended deliberately
+        requests.post(f"{URL}/rest/v1/rpc/unsnooze_lead", headers=auth,
+                      json={"p_business_id": sid, "p_note": "smoke test"}, timeout=30)
+        row = requests.get(
+            f"{URL}/rest/v1/v_lead?select=snoozed&business_id=eq.{sid}",
+            headers=auth, timeout=30).json()[0]
+        check("cooling off can be ended by hand", row["snoozed"] is False, str(row))
+
+        for tbl in ("activities", "calls", "leads"):
+            requests.delete(f"{URL}/rest/v1/{tbl}?business_id=eq.{sid}",
+                            headers={**svc, "Prefer": "return=minimal"}, timeout=30)
+
         # ------------------------------------------------ append-only history
         print("\n[integrity] activities are append-only")
         r = requests.get(

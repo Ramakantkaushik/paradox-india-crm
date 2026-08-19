@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/database.types";
 import { Panel, Field, Badge, Empty } from "@/components/ui";
 import { nf, dateTime, phoneDisplay } from "@/lib/format";
+import { publicOrigin } from "@/lib/public-url";
 import { twilioConfig } from "@/lib/twilio";
 
 export const metadata = { title: "Settings — Paradox" };
@@ -34,6 +35,7 @@ async function saveSetting(formData: FormData) {
 export default async function SettingsPage() {
   const supabase = await createClient();
   const cfg = twilioConfig();
+  const origin = publicOrigin();
 
   const [settingsRes, agentsRes, dncRes, countsRes] = await Promise.all([
     supabase.from("app_settings").select("key, value, updated_at").order("key"),
@@ -111,10 +113,10 @@ export default async function SettingsPage() {
             <span className="num">{phoneDisplay(cfg.agent)}</span>
           </Field>
           <Field label="Public URL">
-            {cfg.baseUrl ? (
-              <span className="break-all text-[11px]">{cfg.baseUrl}</span>
+            {origin.ok ? (
+              <span className="break-all text-[11px]">{origin.origin}</span>
             ) : (
-              <Badge tone="bg-warn-wash text-warn">Not set</Badge>
+              <Badge tone="bg-flag-wash text-flag">Not usable</Badge>
             )}
           </Field>
           <Field label="Webhook secret">
@@ -126,12 +128,11 @@ export default async function SettingsPage() {
           </Field>
         </dl>
         <div className="space-y-2 border-t border-line px-4 py-3 text-[11px] leading-relaxed text-faint">
-          {!cfg.baseUrl && (
-            <p className="text-warn">
-              Without a public URL, outbound calls still work but Twilio cannot
-              send back call status or recordings, so outcomes must be set by
-              hand. Set PUBLIC_BASE_URL to the deployment URL once this is on
-              Vercel.
+          {!origin.ok && (
+            <p className="text-flag">
+              <strong>WhatsApp sending is blocked.</strong> {origin.detail} Calls
+              still work, but Twilio cannot return call status or recordings
+              either, so outcomes must be set by hand.
             </p>
           )}
           <p>

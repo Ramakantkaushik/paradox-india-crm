@@ -17,6 +17,7 @@ export function WhatsAppButton({
   reachable,
   hasReport,
   blocked,
+  snoozed,
   compact = false,
   label = "WhatsApp",
 }: {
@@ -24,6 +25,7 @@ export function WhatsAppButton({
   reachable: boolean;
   hasReport: boolean;
   blocked?: boolean;
+  snoozed?: boolean;
   compact?: boolean;
   label?: string;
 }) {
@@ -34,11 +36,13 @@ export function WhatsAppButton({
 
   const why = blocked
     ? "This business asked to be removed"
-    : !hasReport
-      ? "No report to send for this business"
-      : !reachable
-        ? "No WhatsApp number, and the phone on file is not a mobile"
-        : null;
+    : snoozed
+      ? "They said no recently — cooling off. End it from the lead page if you have a reason."
+      : !hasReport
+        ? "No report to send for this business"
+        : !reachable
+          ? "No WhatsApp number, and the phone on file is not a mobile"
+          : null;
 
   async function go() {
     setBusy(true);

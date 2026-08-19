@@ -774,6 +774,8 @@ export type Database = {
           next_action_at: string | null
           notes: string
           priority: number
+          snooze_reason: string | null
+          snoozed_until: string | null
           status: Database["public"]["Enums"]["lead_status"]
           tags: string[]
           updated_at: string
@@ -793,6 +795,8 @@ export type Database = {
           next_action_at?: string | null
           notes?: string
           priority?: number
+          snooze_reason?: string | null
+          snoozed_until?: string | null
           status?: Database["public"]["Enums"]["lead_status"]
           tags?: string[]
           updated_at?: string
@@ -812,6 +816,8 @@ export type Database = {
           next_action_at?: string | null
           notes?: string
           priority?: number
+          snooze_reason?: string | null
+          snoozed_until?: string | null
           status?: Database["public"]["Enums"]["lead_status"]
           tags?: string[]
           updated_at?: string
@@ -1469,6 +1475,7 @@ export type Database = {
           email_from_web: number | null
           leads_callback: number | null
           leads_interested: number | null
+          leads_snoozed: number | null
           leads_touched: number | null
           leads_won: number | null
           queue_open: number | null
@@ -1476,7 +1483,11 @@ export type Database = {
           reportable_phone: number | null
           reports_total: number | null
           revenue_won: number | null
+          shares_opened: number | null
+          shares_total: number | null
+          waking_this_week: number | null
           weak_sites: number | null
+          whatsapp_today: number | null
           with_email: number | null
           with_instagram: number | null
           with_linkedin: number | null
@@ -1495,6 +1506,7 @@ export type Database = {
           email_from_web?: number | null
           leads_callback?: never
           leads_interested?: never
+          leads_snoozed?: never
           leads_touched?: never
           leads_won?: never
           queue_open?: never
@@ -1502,7 +1514,11 @@ export type Database = {
           reportable_phone?: number | null
           reports_total?: number | null
           revenue_won?: never
+          shares_opened?: never
+          shares_total?: never
+          waking_this_week?: never
           weak_sites?: number | null
+          whatsapp_today?: never
           with_email?: number | null
           with_instagram?: number | null
           with_linkedin?: number | null
@@ -1521,6 +1537,7 @@ export type Database = {
           email_from_web?: number | null
           leads_callback?: never
           leads_interested?: never
+          leads_snoozed?: never
           leads_touched?: never
           leads_won?: never
           queue_open?: never
@@ -1528,7 +1545,11 @@ export type Database = {
           reportable_phone?: number | null
           reports_total?: number | null
           revenue_won?: never
+          shares_opened?: never
+          shares_total?: never
+          waking_this_week?: never
           weak_sites?: number | null
+          whatsapp_today?: never
           with_email?: number | null
           with_instagram?: number | null
           with_linkedin?: number | null
@@ -1620,6 +1641,9 @@ export type Database = {
           share_count: number | null
           site_note: string | null
           site_verdict: Database["public"]["Enums"]["site_verdict"] | null
+          snooze_reason: string | null
+          snoozed: boolean | null
+          snoozed_until: string | null
           source: string | null
           state: string | null
           status: Database["public"]["Enums"]["lead_status"] | null
@@ -1729,6 +1753,10 @@ export type Database = {
       }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
+      unsnooze_lead: {
+        Args: { p_business_id: number; p_note?: string }
+        Returns: undefined
+      }
       whatsapp_precheck: { Args: { p_business_id: number }; Returns: Json }
     }
     Enums: {

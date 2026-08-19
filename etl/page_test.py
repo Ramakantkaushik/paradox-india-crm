@@ -87,10 +87,12 @@ def main() -> None:
         for k, v in session_cookies(session).items():
             s.cookies.set(k, v, domain="127.0.0.1")
 
-        # a real reportable business to open the detail page on
+        # A real reportable business to work: needs a report to embed and a
+        # mobile, so the WhatsApp path is exercised rather than short-circuited.
         biz = requests.get(
             f"{URL}/rest/v1/v_lead?select=business_id,name,report_file"
-            f"&has_report=is.true&phone=not.is.null&limit=1",
+            f"&has_report=is.true&whatsapp_reachable=is.true"
+            f"&do_not_call=is.false&snoozed=is.false&limit=1",
             headers=svc,
             timeout=30,
         ).json()[0]
@@ -177,6 +179,34 @@ def main() -> None:
         check("iframe is sandboxed", 'sandbox=""' in r.text)
 
         # ------------------------------------------------------- WhatsApp send
+        # A share link is only worth minting if a business could open it. When
+        # PUBLIC_BASE_URL is unset the app must refuse rather than send a
+        # localhost URL and log it as delivered.
+        configured = (os.environ.get("PUBLIC_BASE_URL") or "").strip()
+        usable = configured.startswith("https://") and not any(
+            h in configured for h in ("localhost", "127.0.0.1", "0.0.0.0", ".local")
+        )
+
+        if not usable:
+            print("\n[whatsapp] no usable public URL — the guard must refuse")
+            r = s.post(f"{BASE}/api/whatsapp",
+                       json={"business_id": biz["business_id"]}, timeout=60)
+            check("refuses to mint a link that cannot be opened",
+                  r.status_code == 503, f"status={r.status_code} {r.text[:200]}")
+            body = r.json() if r.headers.get("content-type", "").startswith(
+                "application/json") else {}
+            check("says why", body.get("reason") in ("no_public_url", "local_url", "not_https"),
+                  str(body)[:200])
+            n = requests.get(
+                f"{URL}/rest/v1/report_shares?select=token"
+                f"&business_id=eq.{biz['business_id']}",
+                headers=svc, timeout=30).json()
+            check("nothing was recorded as sent", n == [], str(n)[:160])
+            print("     (set PUBLIC_BASE_URL to an https origin to exercise the "
+                  "send path)")
+            print(f"\n  {passed} passed, {failed} failed")
+            sys.exit(1 if failed else 0)
+
         print("\n[whatsapp] personalised message and a share link")
         r = s.post(f"{BASE}/api/whatsapp",
                    json={"business_id": biz["business_id"]}, timeout=60)
@@ -184,6 +214,9 @@ def main() -> None:
         check("prepare returns a wa.me link", r.status_code == 200
               and wa.get("wa_url", "").startswith("https://wa.me/"),
               f"status={r.status_code} {r.text[:200]}")
+        check("link uses the configured public origin",
+              wa.get("link", "").startswith(configured.rstrip("/")),
+              wa.get("link", ""))
 
         msg = wa.get("message", "")
         token = (wa.get("link") or "").rsplit("/", 1)[-1]

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
+import { publicOrigin } from "@/lib/public-url";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -55,6 +56,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "business_id is required" }, { status: 400 });
   }
 
+  // Resolve the public address first. It is a configuration precondition rather
+  // than anything to do with this business, so there is no point asking the
+  // database who we may contact if no link we mint could be opened by anyone.
+  const origin = publicOrigin(req.url);
+  if (!origin.ok) {
+    return NextResponse.json(
+      { error: origin.detail, reason: origin.reason },
+      { status: 503 },
+    );
+  }
+
   const { data: raw, error: checkError } = await supabase.rpc("whatsapp_precheck", {
     p_business_id: businessId,
   });
@@ -75,11 +87,7 @@ export async function POST(req: Request) {
   // 32 hex characters. Long enough that the share link cannot be guessed, and
   // short enough to sit in a WhatsApp message without wrapping oddly.
   const token = randomBytes(16).toString("hex");
-
-  const origin =
-    (process.env.PUBLIC_BASE_URL || "").trim().replace(/\/$/, "") ||
-    new URL(req.url).origin;
-  const link = `${origin}/r/${token}`;
+  const link = `${origin.origin}/r/${token}`;
 
   const message =
     body.message?.trim() ||

@@ -281,6 +281,24 @@ export function FilterPanel({
           />
         </Group>
 
+        {/* Soft nos are parked, not lost. Hidden by default so the working list
+            stays clean; these two make them findable again. */}
+        <Group
+          label="Cooling off"
+          hint="Businesses that said no recently are hidden until the period ends"
+        >
+          <Toggle
+            label="Show them as well"
+            on={f.includeSnoozed}
+            onChange={(v) => set("includeSnoozed", v)}
+          />
+          <Toggle
+            label="Only these"
+            on={f.snoozedOnly}
+            onChange={(v) => set("snoozedOnly", v)}
+          />
+        </Group>
+
         {/* ---- sort ---- */}
         <Group label="Sort">
           <select
