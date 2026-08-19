@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+/* A dense operational tool: the screen is a worksheet, not a landing page.
+   Muted surfaces, one accent, and numbers in a tabular font so columns line up. */
+@theme {
+  --color-ink: #15181c;
+  --color-muted: #5c646e;
+  --color-faint: #8b939d;
+  --color-line: #e3e7eb;
+  --color-wash: #f7f9fa;
+  --color-panel: #ffffff;
+
+  --color-accent: #0e7490;
+  --color-accent-wash: #ecfeff;
+  --color-flag: #c0341c;
+  --color-flag-wash: #fdf3f1;
+  --color-good: #0a7a4b;
+  --color-good-wash: #eaf7f0;
+  --color-warn: #8a5a00;
+  --color-warn-wash: #fff7e6;
+
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-wash);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Visible keyboard focus everywhere. An operator works this screen all day and
+   should never lose track of where they are. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Only show the sticky table header shadow once the body has scrolled under it. */
+.thead-sticky th {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--color-wash);
+  box-shadow: inset 0 -1px 0 var(--color-line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

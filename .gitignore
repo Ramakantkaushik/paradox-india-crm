@@ -1,0 +1,44 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# Source datasets — large, and they hold scraped contact data for 230,033
+# businesses. The database is rebuilt from these locally; they are not part of
+# the deployment.
+#
+# Anchored with a leading slash on purpose. Bare `reports/` matches a directory
+# of that name at any depth, which silently excluded src/app/(app)/reports/ and
+# would have shipped an app missing a page.
+/india/
+/reports/
+/state/
+/staging/
+*.db
+*.db-shm
+*.db-wal
+
+# python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# node / next
+node_modules/
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# supabase local stack
+.branches/
+.temp/
+
+# tooling
+.vercel
+.DS_Store
+Thumbs.db
+call_logs/
