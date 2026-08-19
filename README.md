@@ -293,6 +293,39 @@ app-to-database.
 If you later move the Supabase project to a different region, change this to
 match it.
 
+### Setting them
+
+Nine values across three environments is 27 chances to paste the service-role key
+into the wrong box, so there is a script:
+
+```bash
+set VERCEL_TOKEN=...                              # vercel.com/account/tokens
+python etl/vercel_env.py --project prj_xxx --dry-run
+python etl/vercel_env.py --project prj_xxx
+```
+
+It reads `.env.local`, resolves the production URL for `PUBLIC_BASE_URL` from the
+project itself, and upserts across production, preview and development. It
+deliberately refuses to upload `SUPABASE_DB_URL`: that is a direct superuser
+connection string used only by the ETL, and the deployed app has no reason to
+hold it.
+
+Environment variables are applied at build time, so **redeploy after setting
+them**.
+
+### Checking a deployment
+
+`/api/health` needs no session — if the app is misconfigured then signing in is
+precisely what does not work. It reports whether each variable is present, never
+its value, plus whether Postgres is reachable and whether calling and sharing are
+ready.
+
+A missing required variable now renders a page naming it, instead of a bare
+`Internal Server Error`. That was a real failure on the first deploy: the Supabase
+client is constructed in `proxy.ts`, which runs on every request, so one unset
+variable took out the whole site including the login page — leaving nothing to
+read and nothing to fix from.
+
 ### First sign-in
 
 This project has email confirmation enabled, so the sign-up button sends a
