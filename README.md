@@ -191,3 +191,30 @@ Set these environment variables in the Vercel project:
 
 `SUPABASE_DB_URL` is **not** needed in Vercel. It is used only by the ETL, which
 runs locally against the source data.
+
+### Why `vercel.json` pins the region to `hnd1`
+
+The Supabase project is in `ap-northeast-1` (Tokyo). Vercel defaults new projects
+to `iad1` (US East), which would put every database query on a round trip across
+the Pacific — roughly 150–200 ms each way, and the leads page makes three. `hnd1`
+is Vercel's Tokyo region, so the functions sit beside the database. The operator's
+own latency to the edge is much the same either way; the hop that matters is
+app-to-database.
+
+If you later move the Supabase project to a different region, change this to
+match it.
+
+### First sign-in
+
+This project has email confirmation enabled, so the sign-up button sends a
+confirmation mail rather than logging you straight in, and Supabase's built-in
+SMTP is rate limited to a couple of messages an hour. Create accounts directly
+instead:
+
+```bash
+python etl/create_admin.py you@example.com --password 'something long'
+```
+
+The first account created becomes the admin. To allow ordinary self-service
+sign-up later, turn on "Confirm email" → off in Supabase → Authentication →
+Providers → Email.

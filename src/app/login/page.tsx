@@ -17,13 +17,27 @@ async function signIn(formData: FormData) {
 
   const supabase = await createClient();
 
-  const { error } =
-    mode === "signup"
-      ? await supabase.auth.signUp({ email, password })
-      : await supabase.auth.signInWithPassword({ email, password });
-
-  if (error) {
-    redirect(`/login?error=${encodeURIComponent(error.message)}`);
+  if (mode === "signup") {
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) {
+      redirect(`/login?error=${encodeURIComponent(error.message)}`);
+    }
+    // This project requires email confirmation, so signUp returns a user with no
+    // session. Saying "check your email" is the honest outcome; silently
+    // redirecting to a login that then fails looks like a broken password.
+    if (!data.session) {
+      redirect(
+        `/login?notice=${encodeURIComponent(
+          "Account created. Confirm the address from the email Supabase just sent, then sign in. " +
+            "If no mail arrives, create the account with etl/create_admin.py instead.",
+        )}`,
+      );
+    }
+  } else {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      redirect(`/login?error=${encodeURIComponent(error.message)}`);
+    }
   }
 
   // Only allow relative paths through, so ?next= cannot be used to bounce
@@ -34,9 +48,9 @@ async function signIn(formData: FormData) {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; next?: string }>;
 }) {
-  const { error, next } = await searchParams;
+  const { error, notice, next } = await searchParams;
 
   return (
     <main className="grid min-h-screen place-items-center px-4">
@@ -65,6 +79,15 @@ export default async function LoginPage({
               className="mb-4 rounded border border-flag/30 bg-flag-wash px-3 py-2 text-xs text-flag"
             >
               {error}
+            </p>
+          )}
+
+          {notice && (
+            <p
+              role="status"
+              className="mb-4 rounded border border-accent/30 bg-accent-wash px-3 py-2 text-xs leading-relaxed text-accent"
+            >
+              {notice}
             </p>
           )}
 
