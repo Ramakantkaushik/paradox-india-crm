@@ -20,6 +20,8 @@ import re
 import secrets
 import sys
 
+from urllib.parse import urlparse
+
 import requests
 from dotenv import load_dotenv
 
@@ -83,9 +85,14 @@ def main() -> None:
             timeout=30,
         ).json()
 
+        # The cookie has to be scoped to whatever host is being tested. Pinning it
+        # to 127.0.0.1 meant requests silently declined to send it to the Vercel
+        # deployment, and every page came back as a redirect to /login.
+        host = urlparse(BASE).hostname or "127.0.0.1"
+
         s = requests.Session()
         for k, v in session_cookies(session).items():
-            s.cookies.set(k, v, domain="127.0.0.1")
+            s.cookies.set(k, v, domain=host)
 
         # A real reportable business to work: needs a report to embed and a
         # mobile, so the WhatsApp path is exercised rather than short-circuited.
@@ -179,13 +186,13 @@ def main() -> None:
         check("iframe is sandboxed", 'sandbox=""' in r.text)
 
         # ------------------------------------------------------- WhatsApp send
-        # A share link is only worth minting if a business could open it. When
-        # PUBLIC_BASE_URL is unset the app must refuse rather than send a
-        # localhost URL and log it as delivered.
-        configured = (os.environ.get("PUBLIC_BASE_URL") or "").strip()
-        usable = configured.startswith("https://") and not any(
-            h in configured for h in ("localhost", "127.0.0.1", "0.0.0.0", ".local")
-        )
+        # A share link is only worth minting if a business could open it. Ask the
+        # target what it thinks rather than reading the local .env: when testing a
+        # deployment, the local file says nothing about what that host has set.
+        health = s.get(f"{BASE}/api/health", timeout=60).json()
+        sharing = health.get("sharing", {})
+        usable = bool(sharing.get("ready"))
+        configured = sharing.get("origin", "")
 
         if not usable:
             print("\n[whatsapp] no usable public URL — the guard must refuse")

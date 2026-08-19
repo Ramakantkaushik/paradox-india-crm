@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 
+import requests
 from dotenv import dotenv_values
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -99,10 +100,55 @@ def linked_project() -> dict | None:
         return None
 
 
-def production_url(project_name: str) -> str:
-    """Vercel always provisions <project>.vercel.app for production. A custom
-    domain can be set later; PUBLIC_BASE_URL just has to be reachable and https."""
-    return f"https://{project_name}.vercel.app"
+def serves_this_app(url: str) -> bool:
+    """Does this hostname actually serve *this* app?
+
+    /api/health answers without a session and returns a known shape. Checking it
+    is the only reliable test. Two cheaper ideas both failed:
+      - assuming <project>.vercel.app: that name was taken by another account,
+        so Vercel assigned paradox-india-crm-one.vercel.app instead;
+      - parsing `vercel alias ls` by name prefix: deployment hostnames are
+        truncated, so 'paradox-india-crm' had to be matched loosely, which then
+        matched a *different* project and returned audits.theparadox.online.
+    A PUBLIC_BASE_URL pointing at the wrong host sends every share link to a
+    stranger's site, so this is worth an HTTP request.
+    """
+    try:
+        r = requests.get(f"{url.rstrip('/')}/api/health", timeout=15)
+    except requests.RequestException:
+        return False
+    if r.status_code not in (200, 503):
+        return False
+    try:
+        body = r.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and "config" in body and "database" in body
+
+
+def production_url(project_name: str) -> tuple[str, str]:
+    """Return (url, how_it_was_found), verifying before trusting."""
+    candidates: list[str] = [f"{project_name}.vercel.app"]
+
+    r = run(["alias", "ls"])
+    if r.returncode == 0:
+        for line in r.stdout.splitlines():
+            cols = line.split()
+            if len(cols) >= 2 and "." in cols[1]:
+                candidates.append(cols[1])
+
+    # Shortest first: custom domains and plain project aliases beat the long
+    # team-scoped hostnames, which can also sit behind Vercel Authentication and
+    # would ask the recipient of a share link to log in.
+    seen: set[str] = set()
+    ordered = [c for c in sorted(set(candidates), key=len) if not (c in seen or seen.add(c))]
+
+    for host in ordered:
+        url = f"https://{host}"
+        if serves_this_app(url):
+            return url, "verified against /api/health"
+
+    return "", "not found"
 
 
 def set_var(key: str, value: str, check_only: bool) -> str:
@@ -153,9 +199,22 @@ def main() -> None:
         print(f"  org id:         {proj.get('orgId')}")
 
     local = dotenv_values(ROOT / ".env.local")
-    base = args.base_url or production_url(name) if name else args.base_url
-    if not base:
-        sys.exit("Could not work out the production URL; pass --base-url.")
+
+    if args.base_url:
+        base, how = args.base_url, "given"
+    else:
+        print("  resolving the public URL …")
+        base, how = production_url(name)
+        if not base:
+            sys.exit(
+                "Could not find a hostname that serves this app.\n"
+                "On a first deploy there is nothing to verify against yet, so:\n"
+                "  1. npx vercel --prod --yes\n"
+                "  2. note the 'Aliased' URL it prints\n"
+                "  3. python etl/vercel_setup.py --base-url https://that-url --deploy\n"
+                "PUBLIC_BASE_URL must be right before any WhatsApp send: a wrong\n"
+                "one points every share link at somebody else's site."
+            )
 
     values: dict[str, str] = {}
     missing: list[str] = []
@@ -170,7 +229,7 @@ def main() -> None:
     # that local runs refuse to send share links pointing at localhost.
     values["PUBLIC_BASE_URL"] = base
 
-    print(f"  public url:     {base}\n")
+    print(f"  public url:     {base}   ({how})\n")
 
     blocking = [k for k in REQUIRED_TO_RUN if k in missing]
     if blocking:

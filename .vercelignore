@@ -5,14 +5,19 @@
 # try to ship a gigabyte of scraped contact details and a SQLite copy of the whole
 # database into a serverless bundle. The deployment reads everything it needs from
 # Supabase and Storage.
+#
+# EVERY DIRECTORY RULE IS ANCHORED WITH A LEADING SLASH. An unanchored `reports/`
+# matches a directory of that name at any depth, so it also excluded
+# src/app/(app)/reports/ — and `supabase/` excluded src/lib/supabase/, which broke
+# the build with module-not-found on every page that talks to the database.
 
 # ---------------------------------------------------------------------------
 # source datasets — never leave this machine
 # ---------------------------------------------------------------------------
-india/
-reports/
-state/
-staging/
+/india/
+/reports/
+/state/
+/staging/
 *.db
 *.db-shm
 *.db-wal
@@ -21,32 +26,32 @@ staging/
 # build-time tooling, not runtime code
 # ---------------------------------------------------------------------------
 # The ETL runs locally against the datasets above and holds SUPABASE_DB_URL.
-etl/
+/etl/
 # Migrations are applied by etl/migrate.py, not by the app.
-supabase/
+/supabase/
 # The original Flask calling app, kept for reference. 49 MB, mostly its venv.
-Twilio number call setup/
+/Twilio number call setup/
 
 # ---------------------------------------------------------------------------
 # python
 # ---------------------------------------------------------------------------
-venv/
-.venv/
+/venv/
+/.venv/
 __pycache__/
 *.pyc
 
 # ---------------------------------------------------------------------------
 # rebuilt or supplied by Vercel
 # ---------------------------------------------------------------------------
-node_modules/
-.next/
-.git/
+/node_modules/
+/.next/
+/.git/
 .env
 .env.*
-call_logs/
+/call_logs/
 
 # Local notes and scratch
 *.log
-_*.py
-_*.json
-_*.html
+/_*.py
+/_*.json
+/_*.html

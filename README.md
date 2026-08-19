@@ -1,5 +1,7 @@
 # Paradox — India Outreach CRM
 
+Live: **https://paradox-india-crm-one.vercel.app** (hnd1, beside the database)
+
 A phone-first outreach CRM over the India dataset: 230,033 businesses, 7,449
 generated website reviews, and click-to-call through Twilio.
 
@@ -241,6 +243,7 @@ makes the first account the admin; later sign-ups are agents.
 ```bash
 python etl/smoke_test.py       # database, RLS, suppression, cooling off  (44 checks)
 python etl/page_test.py        # pages, report embed, WhatsApp, sharing   (37 checks)
+python etl/page_test.py https://paradox-india-crm-one.vercel.app   # against prod
 ```
 
 Both create a throwaway agent and delete it afterwards, so no test credentials
