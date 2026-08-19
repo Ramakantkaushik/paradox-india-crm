@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkEnv } from "@/lib/env";
 import { publicOrigin } from "@/lib/public-url";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { twilioConfig } from "@/lib/twilio";
 
 /**
@@ -36,16 +37,15 @@ export async function GET() {
   };
 
   // Reachability is a separate question from configuration: the keys can all be
-  // present and the project still be paused or unreachable.
-  let database: { ok: boolean; detail: string } = {
-    ok: false,
-    detail: "not attempted",
-  };
+  // present and still be wrong.
+  type Probe = { ok: boolean; detail: string };
+  const notTried: Probe = { ok: false, detail: "not attempted" };
 
+  let database: Probe = notTried;
   if (env.ok) {
     try {
       const res = await fetch(
-        `${env.supabaseUrl}/rest/v1/stats_snapshot?select=businesses_total,reports_total,refreshed_at&id=eq.1`,
+        `${env.supabaseUrl}/rest/v1/stats_snapshot?select=businesses_total&id=eq.1`,
         {
           headers: {
             apikey: env.supabaseAnonKey,
@@ -54,22 +54,81 @@ export async function GET() {
           cache: "no-store",
         },
       );
-      // An empty array is the correct, healthy answer here: the anon key reaches
-      // PostgREST and RLS refuses to hand over any rows. That is both halves of
-      // the check in one call.
+      // An empty array is the correct, healthy answer: the anon key reaches
+      // PostgREST and RLS refuses to hand over any rows. Both halves in one call.
       database = res.ok
         ? { ok: true, detail: "reachable, and RLS is refusing anonymous reads" }
-        : { ok: false, detail: `PostgREST returned ${res.status}` };
+        : {
+            ok: false,
+            detail:
+              res.status === 401
+                ? "PostgREST returned 401 — NEXT_PUBLIC_SUPABASE_ANON_KEY is wrong"
+                : `PostgREST returned ${res.status}`,
+          };
     } catch (e) {
-      database = {
-        ok: false,
-        detail: e instanceof Error ? e.message : "unreachable",
-      };
+      database = { ok: false, detail: e instanceof Error ? e.message : "unreachable" };
+    }
+  }
+
+  /*
+   * The service role is checked separately, and this exists because it had to be.
+   * A deployment with a correct anon key and a broken service-role key looked
+   * completely healthy here while three things were silently dead: the report
+   * proxy, the public share link, and the recording of whether a business opened
+   * their review. Every one of those runs as the service role.
+   *
+   * Two probes because the key is used for two different jobs: a privileged read
+   * that RLS would otherwise block, and a Storage download.
+   */
+  let serviceRole: Probe = notTried;
+  let storage: Probe = notTried;
+
+  if (env.ok && set(process.env.SUPABASE_SERVICE_ROLE_KEY)) {
+    try {
+      const admin = createAdminClient();
+
+      const { data, error } = await admin
+        .from("reports")
+        .select("report_file, storage_path")
+        .limit(1);
+
+      if (error) {
+        serviceRole = {
+          ok: false,
+          detail: /jwt|api key|401/i.test(error.message)
+            ? "rejected — SUPABASE_SERVICE_ROLE_KEY is wrong"
+            : error.message,
+        };
+      } else {
+        // A privileged read returning rows is the point: RLS blocks anon here.
+        serviceRole = {
+          ok: (data?.length ?? 0) > 0,
+          detail:
+            (data?.length ?? 0) > 0
+              ? "privileged read succeeded"
+              : "connected, but no report rows found — has the ETL been run?",
+        };
+
+        const path = data?.[0]?.storage_path;
+        if (path) {
+          const dl = await admin.storage.from("reports").download(path);
+          storage = dl.error
+            ? { ok: false, detail: `cannot read the reports bucket: ${dl.error.message}` }
+            : { ok: true, detail: "report pages are readable" };
+        }
+      }
+    } catch (e) {
+      serviceRole = { ok: false, detail: e instanceof Error ? e.message : "failed" };
     }
   }
 
   const ready =
-    env.ok && database.ok && twilio.missing.length === 0 && origin.ok;
+    env.ok &&
+    database.ok &&
+    serviceRole.ok &&
+    storage.ok &&
+    twilio.missing.length === 0 &&
+    origin.ok;
 
   return NextResponse.json(
     {
@@ -77,6 +136,8 @@ export async function GET() {
       config,
       missing_required: env.missing,
       database,
+      service_role: serviceRole,
+      storage,
       calling: {
         ready: twilio.missing.length === 0,
         missing: twilio.missing,

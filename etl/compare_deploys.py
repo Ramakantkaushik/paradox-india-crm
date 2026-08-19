@@ -24,11 +24,22 @@ for url in URLS:
         continue
 
     db = d.get("database", {})
+    svc = d.get("service_role", {})
+    store = d.get("storage", {})
     call = d.get("calling", {})
     share = d.get("sharing", {})
 
-    print(f"   commit    {d.get('commit')}   region {d.get('region')}")
-    print(f"   database  {'OK' if db.get('ok') else 'FAIL — ' + str(db.get('detail'))}")
+    def line(label: str, probe: dict) -> str:
+        return (f"   {label:<9} "
+                f"{'OK' if probe.get('ok') else 'FAIL — ' + str(probe.get('detail'))}")
+
+    print(f"   commit    {d.get('commit')}   region {d.get('region')}"
+          f"   {'READY' if d.get('ready') else 'NOT READY'}")
+    print(line("database", db))
+    # These two are why the anon key being right was not enough: the report proxy
+    # and the public share link both run as the service role.
+    print(line("service", svc))
+    print(line("storage", store))
     print(f"   calling   {'ready' if call.get('ready') else 'missing ' + ','.join(call.get('missing', []))}")
     if share.get("ready"):
         same = share.get("origin", "").rstrip("/") == url.rstrip("/")
