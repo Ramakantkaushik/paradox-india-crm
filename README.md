@@ -329,6 +329,38 @@ client is constructed in `proxy.ts`, which runs on every request, so one unset
 variable took out the whole site including the login page — leaving nothing to
 read and nothing to fix from.
 
+### If a deployment is "Blocked"
+
+> The Deployment was blocked because the commit author does not have contributing
+> access to the project on Vercel. Hobby teams do not support collaboration.
+
+This is not a push failure and no access token will fix it. Vercel matches the
+**commit author's email** against the Vercel account; the token only proves who
+*pushed*. If `git config user.email` is an address that is not on the Vercel
+account, every git-triggered build is refused while the push itself succeeds —
+which is why the commits appear in the dashboard at all.
+
+Check what the commits actually say, and what the account actually has:
+
+```bash
+git log -1 --pretty="%an <%ae>"
+gh api user/emails            # or GitHub → Settings → Emails
+```
+
+Set the repo-local author to the address on the Vercel account and commit again.
+Repo-local, so a machine-wide identity used for other work is left alone:
+
+```bash
+git config --local user.email you@example.com
+```
+
+Older commits stay blocked; only the newest one needs a valid author. Rewriting
+history to fix them would mean a force push, which is not worth it.
+
+The alternative, which sidesteps Git entirely, is a CLI deploy —
+`python etl/vercel_setup.py --deploy`. It uploads the directory directly, so
+neither the repo owner nor the commit author is consulted.
+
 ### First sign-in
 
 This project has email confirmation enabled, so the sign-up button sends a
