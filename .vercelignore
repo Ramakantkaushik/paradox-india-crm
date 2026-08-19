@@ -1,0 +1,52 @@
+# What must NOT be uploaded to Vercel.
+#
+# The CLI uploads the working directory, and this repo sits alongside the source
+# datasets: india/ is 961 MB, reports/ is 102 MB. Without this file a deploy would
+# try to ship a gigabyte of scraped contact details and a SQLite copy of the whole
+# database into a serverless bundle. The deployment reads everything it needs from
+# Supabase and Storage.
+
+# ---------------------------------------------------------------------------
+# source datasets — never leave this machine
+# ---------------------------------------------------------------------------
+india/
+reports/
+state/
+staging/
+*.db
+*.db-shm
+*.db-wal
+
+# ---------------------------------------------------------------------------
+# build-time tooling, not runtime code
+# ---------------------------------------------------------------------------
+# The ETL runs locally against the datasets above and holds SUPABASE_DB_URL.
+etl/
+# Migrations are applied by etl/migrate.py, not by the app.
+supabase/
+# The original Flask calling app, kept for reference. 49 MB, mostly its venv.
+Twilio number call setup/
+
+# ---------------------------------------------------------------------------
+# python
+# ---------------------------------------------------------------------------
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# ---------------------------------------------------------------------------
+# rebuilt or supplied by Vercel
+# ---------------------------------------------------------------------------
+node_modules/
+.next/
+.git/
+.env
+.env.*
+call_logs/
+
+# Local notes and scratch
+*.log
+_*.py
+_*.json
+_*.html
